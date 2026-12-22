@@ -1,11 +1,20 @@
 # RcAiDiscovery
 
-Ein Shopware 6 Plugin von [Ruhrcoder](https://ruhrcoder.de).
+Shopware-6-Erweiterung, die einen Shop für KI-Suchen auffindbar macht: Sie liefert `/llms.txt` und `/llms-full.txt`
+aus, prüft die robots.txt auf die bekannten KI-Crawler und setzt auf Wunsch eigene Regeln je Zweck, also für Suche,
+Abruf auf Nutzerwunsch und Training getrennt.
 
-> **Status:** v0.7.0, vollständig. `/llms.txt` und `/llms-full.txt` werden gespeichert und täglich
-> aktualisiert, im Admin pflegbar; die KI-Regeln der robots.txt werden geprüft und auf Wunsch gesetzt.
+![Prüfung der robots.txt: jeder KI-Crawler mit Zustand, gruppiert nach Suche, Abruf auf Nutzerwunsch und Training](docs/images/robots-check.png)
 
----
+## Funktionen
+
+| Bereich | Umfang |
+|---|---|
+| llms.txt | Kurz- und Langfassung je Verkaufskanal-Domain, aus den Shop-Daten erzeugt, täglich aktualisiert |
+| Pflege | Titel, Kurzbeschreibung und eigener Abschnitt in den Einstellungen; einzelne Dateien von Hand bearbeiten |
+| Prüfung | Zustand jedes bekannten KI-Crawlers in der robots.txt, je Verkaufskanal |
+| Regeln | Erlauben oder Sperren je Gruppe, Schutzregeln des Shops werden übernommen, eigene Regeln bleiben |
+| Wartung | Crawler-Liste an einer Stelle, Prüfung, Regeln und Anzeige ziehen nach |
 
 ## Worum geht's?
 
@@ -27,11 +36,13 @@ In der Plugin-Konfiguration stehen dafür drei Felder bereit: **Titel**, **Kurzb
 Jedes Feld wirkt für sich. Was leer bleibt, kommt weiterhin automatisch aus den Shop-Daten.
 
 Die Dateien werden **gespeichert und täglich aktualisiert**, nicht bei jedem Abruf neu gebaut, und zwar
-je Verkaufskanal-Domain eine Kurz- und eine Langfassung. In der Karte „Gespeicherte llms-Dateien"
+je Verkaufskanal-Domain eine Kurz- und eine Langfassung. In der Karte „Gespeicherte llms-Dateien“
 zeigt der Admin Stand und Zustand jeder Datei und bietet drei Aktionen: *Jetzt aktualisieren*,
 *Bearbeiten* und *Neu generieren*. Eine von Hand bearbeitete Datei gilt als redaktionell gepflegt
 und wird von der geplanten Aktualisierung nicht überschrieben; *Neu generieren* ist der bewusste
 Weg zurück zum automatischen Inhalt.
+
+![Gespeicherte llms-Dateien je Domain mit Stand und Bearbeiten](docs/images/llms-files.png)
 
 **robots.txt auf KI-Crawler prüfen**
 Das Plugin prüft, ob die relevanten KI-Crawler durch die robots.txt zugelassen sind, und zeigt den
@@ -51,6 +62,8 @@ Erlaubende Regeln übernehmen die Schutzregeln des Shops (etwa keine Indexierung
 Eine bereits im Shop gepflegte Regel für einen Crawler bleibt unangetastet. `Bingbot` wird bewusst
 nur geprüft und nie geregelt. Er trägt Microsoft Copilot, ist aber zugleich die klassische
 Bing-Suche.
+
+![Einstellungen der KI-Regeln: Schalter und eine Auswahl je Gruppe](docs/images/ai-rules.png)
 
 ## Voraussetzungen
 
@@ -87,4 +100,4 @@ bin/console scheduled-task:run-single rc_ai_discovery.llms_generate
 
 ## Lizenz
 
-Proprietär – siehe [composer.json](composer.json).
+Proprietär (`proprietary` in `composer.json`). Entwickelt von [Ruhrcoder](https://ruhrcoder.de).

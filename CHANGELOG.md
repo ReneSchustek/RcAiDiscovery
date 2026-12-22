@@ -3,6 +3,16 @@
 Alle nennenswerten Änderungen an RcAiDiscovery werden hier dokumentiert.
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.0.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.7.1] - 2026-12-22: Einstellungen wieder deutsch
+
+> **Ausrollen:** `php bin/console plugin:update RcAiDiscovery && php bin/console cache:clear`. Keine Migration.
+
+### Behoben
+
+- **Die Einstellungen erschienen in einer deutschen Verwaltung auf Englisch.** Die deutschen Texte der config.xml
+  standen ohne Sprachangabe; Shopware liest sie als Englisch, und die englische Zeile darunter überschrieb sie. Alle
+  Beschriftungen, Hilfetexte und Auswahlwerte tragen jetzt `lang="de-DE"`.
+
 ## [0.7.0] - 2026-10-13: KI-Regeln je Verkaufskanal kommen an, robots.txt wie der Kern
 
 > **Ausrollen:** `php bin/console plugin:update RcAiDiscovery && php bin/console cache:clear`. Keine Migration.
