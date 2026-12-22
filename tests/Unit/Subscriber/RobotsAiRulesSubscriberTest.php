@@ -12,8 +12,11 @@ use Ruhrcoder\RcAiDiscovery\Subscriber\RobotsAiRulesSubscriber;
 use Shopware\Core\Framework\Context;
 use Shopware\Core\PlatformRequest;
 use Shopware\Core\System\SystemConfig\SystemConfigService;
+use Shopware\Storefront\Page\Robots\Parser\ParsedRobots;
 use Shopware\Storefront\Page\Robots\RobotsPage;
 use Shopware\Storefront\Page\Robots\RobotsPageLoadedEvent;
+use Shopware\Storefront\Page\Robots\Struct\DomainRuleCollection;
+use Shopware\Storefront\Page\Robots\Struct\DomainRuleStruct;
 use Shopware\Storefront\Page\Robots\Struct\RobotsDirective;
 use Shopware\Storefront\Page\Robots\Struct\RobotsDirectiveType;
 use Shopware\Storefront\Page\Robots\Struct\RobotsUserAgentBlock;
@@ -55,6 +58,56 @@ final class RobotsAiRulesSubscriberTest extends TestCase
             array_map(static fn (RobotsDirective $d): string => $d->render(), $block->directives),
             'Ein eigener Block ersetzt den Sammelblock — die Core-Schutzregeln müssen mitkommen.'
         );
+    }
+
+    /**
+     * Was: Im Regelfeld des Shops stehen Sperren für `*` (wie auf Live: Konto, Kasse, Widgets).
+     * Warum: Ein eigener Block ersetzt den Sammelblock; ohne die Zeilen wären diese Pfade für die KI-Crawler offen.
+     * Erwartet: Jeder freigegebene KI-Block trägt nach den Kern-Vorgaben die Zeilen des Shops, gesperrte Blöcke nicht.
+     */
+    public function testAllowedBlocksCarryTheShopRulesForTheCatchAllGroup(): void
+    {
+        $page = $this->page([], [
+            new RobotsDirective(RobotsDirectiveType::DISALLOW, '/account/'),
+            new RobotsDirective(RobotsDirectiveType::DISALLOW, '/checkout/'),
+            new RobotsDirective(RobotsDirectiveType::ALLOW, '/widgets/cms/'),
+        ]);
+
+        $this->subscriber($this->enabled(['aiRulesTraining' => 'block']))->onRobotsPageLoaded($this->event($page));
+
+        $lines = static fn (?RobotsUserAgentBlock $b): array => array_map(
+            static fn (RobotsDirective $d): string => $d->render(),
+            null === $b ? [] : $b->directives
+        );
+        self::assertSame(
+            ['Allow: /', 'Disallow: /*?', 'Allow: /*referringSalesChannel=', 'Allow: /*theme/', 'Allow: /media/*?ts=',
+                'Allow: /thumbnail/*?ts=', 'Disallow: /account/', 'Disallow: /checkout/', 'Allow: /widgets/cms/'],
+            $lines($this->blockFor($page, 'OAI-SearchBot'))
+        );
+        self::assertContains('Disallow: /account/', $lines($this->blockFor($page, 'ChatGPT-User')));
+        self::assertSame(['Disallow: /'], $lines($this->blockFor($page, 'GPTBot')));
+    }
+
+    /**
+     * Was: Der Betreiber hat einen ausdrücklichen Block `User-agent: *` mit Crawl-delay und einer Sperre.
+     * Erwartet: Die Sperre kommt in die KI-Blöcke, Crawl-delay nicht; doppelte Kern-Zeilen erscheinen nur einmal.
+     */
+    public function testExplicitCatchAllBlockContributesOnlyAllowAndDisallow(): void
+    {
+        $page = $this->page([new RobotsUserAgentBlock('*', [
+            new RobotsDirective(RobotsDirectiveType::CRAWL_DELAY, '5'),
+            new RobotsDirective(RobotsDirectiveType::DISALLOW, '/navigation/'),
+            new RobotsDirective(RobotsDirectiveType::DISALLOW, '/*?'),
+        ])]);
+
+        $this->subscriber($this->enabled())->onRobotsPageLoaded($this->event($page));
+
+        $block = $this->blockFor($page, 'PerplexityBot');
+        self::assertNotNull($block);
+        $lines = array_map(static fn (RobotsDirective $d): string => $d->render(), $block->directives);
+        self::assertContains('Disallow: /navigation/', $lines);
+        self::assertNotContains('Crawl-delay: 5', $lines);
+        self::assertCount(1, array_keys($lines, 'Disallow: /*?', true));
     }
 
     /**
@@ -209,10 +262,19 @@ final class RobotsAiRulesSubscriberTest extends TestCase
     /**
      * @param list<RobotsUserAgentBlock> $blocks
      */
-    private function page(array $blocks = []): RobotsPage
+    /**
+     * @param list<RobotsUserAgentBlock> $blocks
+     * @param list<RobotsDirective>      $shopRules Zeilen des Regelfelds ohne eigenen User-agent
+     */
+    private function page(array $blocks = [], array $shopRules = []): RobotsPage
     {
         $page = new RobotsPage();
         $page->setGlobalUserAgentBlocks($blocks);
+        $rules = new DomainRuleCollection();
+        if ($shopRules !== []) {
+            $rules->add(new DomainRuleStruct(new ParsedRobots([], $shopRules), ''));
+        }
+        $page->setDomainRules($rules);
 
         return $page;
     }

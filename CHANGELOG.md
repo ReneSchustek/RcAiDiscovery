@@ -3,6 +3,19 @@
 Alle nennenswerten Änderungen an RcAiDiscovery werden hier dokumentiert.
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.0.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.7.2] - 2026-12-22: Crawler-Blöcke übernehmen die Sperren des Shops
+
+> **Ausrollen:** `php bin/console plugin:update RcAiDiscovery && php bin/console cache:clear`. Keine Migration.
+
+### Behoben
+
+- **Freigegebene KI-Crawler durften Kundenkonto, Kasse und Hilfsadressen abrufen.** Ein eigener User-agent-Block
+  ersetzt für den Crawler den Sammelblock `*`. Bisher trug er nur die Vorgaben des Kerns, nicht die Zeilen, die der
+  Shop im Regelfeld für `*` eingetragen hat (etwa `Disallow: /account/`, `Disallow: /checkout/`). Jetzt folgen sie
+  nach den Vorgaben, in der Reihenfolge des Regelfelds, doppelte Zeilen nur einmal. Übernommen werden nur Allow und
+  Disallow, keine Angaben wie Crawl-delay. Gesperrte Gruppen (`Disallow: /`) sind unverändert. Ändert sich das
+  Regelfeld, folgen die Blöcke ohne neue Fassung.
+
 ## [0.7.1] - 2026-12-22: Einstellungen wieder deutsch
 
 > **Ausrollen:** `php bin/console plugin:update RcAiDiscovery && php bin/console cache:clear`. Keine Migration.

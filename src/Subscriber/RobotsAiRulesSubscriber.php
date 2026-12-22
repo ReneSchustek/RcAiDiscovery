@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Ruhrcoder\RcAiDiscovery\Subscriber;
 
-use Ruhrcoder\RcAiDiscovery\Service\Robots\AiCrawler;
 use Ruhrcoder\RcAiDiscovery\Service\Robots\AiCrawlerCatalog;
 use Ruhrcoder\RcAiDiscovery\Service\Robots\AiRulesConfigProvider;
 use Ruhrcoder\RcAiDiscovery\Service\Robots\HostSalesChannelResolver;
 use Shopware\Core\PlatformRequest;
+use Shopware\Storefront\Page\Robots\RobotsPage;
 use Shopware\Storefront\Page\Robots\RobotsPageLoadedEvent;
 use Shopware\Storefront\Page\Robots\Struct\RobotsDirective;
 use Shopware\Storefront\Page\Robots\Struct\RobotsDirectiveType;
@@ -51,6 +51,7 @@ final class RobotsAiRulesSubscriber implements EventSubscriberInterface
         $page = $event->getPage();
         $blocks = $page->getGlobalUserAgentBlocks();
         $existing = $this->userAgentsOf($blocks);
+        $allowDirectives = $this->allowDirectives($this->shopDirectives($page));
 
         // Die Blöcke landen hinter denen des Shops, in der Reihenfolge der Gruppen wie in der Anzeige.
         foreach ([AiCrawlerCatalog::GROUP_SEARCH, AiCrawlerCatalog::GROUP_FETCH, AiCrawlerCatalog::GROUP_TRAINING] as $group) {
@@ -63,32 +64,30 @@ final class RobotsAiRulesSubscriber implements EventSubscriberInterface
                     continue;
                 }
 
-                $blocks[] = $this->buildBlock($crawler, $allow);
+                $blocks[] = new RobotsUserAgentBlock($crawler->token, $allow ? $allowDirectives : $this->blockDirectives());
             }
         }
 
         $page->setGlobalUserAgentBlocks($blocks);
     }
 
-    private function buildBlock(AiCrawler $crawler, bool $allow): RobotsUserAgentBlock
-    {
-        return new RobotsUserAgentBlock($crawler->token, $allow ? $this->allowDirectives() : $this->blockDirectives());
-    }
-
     /**
      * Ein eigener User-agent-Block ersetzt für diesen Bot den Block `*` vollständig, samt der
-     * Vorgaberegeln des Kerns. Ein Teil davon wird deshalb hier wiederholt: die Sperre für Adressen
-     * mit Parametern und die Ausnahmen für Theme- und Mediendateien. Ohne sie liefen die KI-Crawler
-     * als einzige in sämtliche Filter- und Sortieradressen.
+     * Vorgaberegeln des Kerns und der Regeln, die der Betreiber für `*` eingetragen hat. Beides wird
+     * deshalb hier wiederholt: zuerst die Vorgaben (Sperre für Adressen mit Parametern, Ausnahmen für
+     * Theme- und Mediendateien), dann die Sperren und Freigaben des Shops wie `Disallow: /account/`.
+     * Ohne sie liefen die KI-Crawler als einzige in Filteradressen, Kundenkonto und Kasse.
      *
      * Gespiegelt ist der Stand von Kern 6.7.15: auch die Ausnahmen für die Rückverweise aus dem
      * Produktfeed (`referringSalesChannel=`) und für Vorschaubilder mit Cache-Buster.
      *
+     * @param list<RobotsDirective> $shopDirectives
+     *
      * @return list<RobotsDirective>
      */
-    private function allowDirectives(): array
+    private function allowDirectives(array $shopDirectives): array
     {
-        return [
+        $directives = [
             new RobotsDirective(RobotsDirectiveType::ALLOW, '/'),
             new RobotsDirective(RobotsDirectiveType::DISALLOW, '/*?'),
             new RobotsDirective(RobotsDirectiveType::ALLOW, '/*referringSalesChannel='),
@@ -96,6 +95,49 @@ final class RobotsAiRulesSubscriber implements EventSubscriberInterface
             new RobotsDirective(RobotsDirectiveType::ALLOW, '/media/*?ts='),
             new RobotsDirective(RobotsDirectiveType::ALLOW, '/thumbnail/*?ts='),
         ];
+
+        $seen = [];
+        foreach ($directives as $directive) {
+            $seen[$directive->render()] = true;
+        }
+        foreach ($shopDirectives as $directive) {
+            if (!isset($seen[$directive->render()])) {
+                $seen[$directive->render()] = true;
+                $directives[] = $directive;
+            }
+        }
+
+        return $directives;
+    }
+
+    /**
+     * Die Regeln des Betreibers für `*`: Zeilen ohne eigenen User-agent stehen als Domain-Regeln an der
+     * Seite (schon mit dem Pfad der Domain davor), ein ausdrücklicher Block `User-agent: *` unter den
+     * globalen Blöcken. Übernommen werden nur Allow und Disallow; Angaben wie Crawl-delay gelten für den
+     * Sammelblock und sind keine Sperre.
+     *
+     * @return list<RobotsDirective>
+     */
+    private function shopDirectives(RobotsPage $page): array
+    {
+        $candidates = [];
+        foreach ($page->getDomainRules() as $domainRule) {
+            foreach ($domainRule->getDirectives() as $directive) {
+                $candidates[] = $directive;
+            }
+        }
+        foreach ($page->getGlobalUserAgentBlocks() as $block) {
+            if (trim($block->userAgent) === '*') {
+                foreach ($block->directives as $directive) {
+                    $candidates[] = $directive;
+                }
+            }
+        }
+
+        return array_values(array_filter(
+            $candidates,
+            static fn (RobotsDirective $d): bool => $d->type === RobotsDirectiveType::ALLOW || $d->type === RobotsDirectiveType::DISALLOW
+        ));
     }
 
     /**

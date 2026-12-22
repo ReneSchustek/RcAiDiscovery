@@ -58,7 +58,8 @@ Entscheidung fällt je Gruppe, weil die Bots unterschiedlichen Wert haben:
 | Abruf auf Nutzerwunsch | ChatGPT-User, Claude-User, MistralAI-User | direkter Kundenkontakt, oft mit Kaufabsicht |
 | Training | GPTBot, ClaudeBot, CCBot | keine Sichtbarkeit, reine Abgabe von Inhalten |
 
-Erlaubende Regeln übernehmen die Schutzregeln des Shops (etwa keine Indexierung von Parameter-URLs).
+Erlaubende Regeln übernehmen die Schutzregeln des Shops: die Vorgaben des Kerns (etwa keine Parameter-URLs) und die
+Sperren, die im Regelfeld für alle Crawler stehen (etwa `/account/` und `/checkout/`).
 Eine bereits im Shop gepflegte Regel für einen Crawler bleibt unangetastet. `Bingbot` wird bewusst
 nur geprüft und nie geregelt. Er trägt Microsoft Copilot, ist aber zugleich die klassische
 Bing-Suche.
